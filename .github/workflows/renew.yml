@@ -82,109 +82,109 @@ jobs:
           exit 1
 
     - name: 🛟 sing-box 兜底代理（NODE_LINK）
-        if: failure() && env.IS_PROXY != 'true'
-        continue-on-error: true
-        env:
-          NODE_LINK: ${{ secrets.NODE_LINK }}
-        run: |
-          pkill -f mihomo || true
-          sleep 2
-          if [ -z "$NODE_LINK" ]; then echo "⚠️ 未配置 NODE_LINK Secret，跳过 sing-box 兜底"; exit 0; fi
-          pip install pyyaml -q
-          python3 - <<'PY'
-          import os, json, urllib.parse, base64
-          link = os.environ['NODE_LINK'].strip()
-          print('NODE_LINK scheme:', link.split('://')[0] if '://' in link else 'unknown')
-          # 解析 vless / trojan / vmess / ss / hysteria2 / tuic
-          u = urllib.parse.urlparse(link)
-          scheme = u.scheme.lower()
-          out = None
-          if scheme == 'vless':
-              q = urllib.parse.parse_qs(u.query)
-              out = {'type':'vless','tag':'proxy','server':u.hostname,'server_port':u.port or 443,
-                     'uuid':urllib.parse.unquote(u.username or ''),
-                     'flow':q.get('flow',[''])[0] or None,
-                     'tls':{'enabled':True,'server_name':q.get('sni',[''])[0] or u.hostname,
-                            'utls':{'enabled':True,'fingerprint':q.get('fp',['chrome'])[0]}}}
-              if q.get('security',[''])[0] == 'reality':
-                  out['tls']['reality'] = {'enabled':True,'public_key':q.get('pbk',[''])[0],'short_id':q.get('sid',[''])[0]}
-              if q.get('type',[''])[0] == 'ws':
-                  out['transport'] = {'type':'ws','path':q.get('path',['/'])[0],'headers':{'Host':q.get('host',[''])[0] or u.hostname}}
-              elif q.get('type',[''])[0] == 'grpc':
-                  out['transport'] = {'type':'grpc','service_name':q.get('serviceName',[''])[0]}
-              out = {k:v for k,v in out.items() if v is not None}
-          elif scheme == 'trojan':
-              q = urllib.parse.parse_qs(u.query)
-              out = {'type':'trojan','tag':'proxy','server':u.hostname,'server_port':u.port or 443,
-                     'password':urllib.parse.unquote(u.username or ''),
-                     'tls':{'enabled':True,'server_name':q.get('sni',[''])[0] or u.hostname}}
-              if q.get('type',[''])[0] == 'ws':
-                  out['transport'] = {'type':'ws','path':q.get('path',['/'])[0],'headers':{'Host':q.get('host',[''])[0] or u.hostname}}
-          elif scheme == 'vmess':
-              data = json.loads(base64.b64decode(link[8:] + '==').decode())
-              out = {'type':'vmess','tag':'proxy','server':data['add'],'server_port':int(data['port']),
-                     'uuid':data['id'],'alter_id':int(data.get('aid',0)),'security':'auto'}
-              if data.get('tls') == 'tls':
-                  out['tls'] = {'enabled':True,'server_name':data.get('sni') or data.get('host') or data['add']}
-              if data.get('net') == 'ws':
-                  out['transport'] = {'type':'ws','path':data.get('path','/'),'headers':{'Host':data.get('host') or data['add']}}
-          elif scheme in ('ss','shadowsocks'):
-              # ss://base64(method:password)@host:port 或 ss://method:password@host:port
-              userinfo = urllib.parse.unquote(u.username or '')
-              password = urllib.parse.unquote(u.password or '')
-              if not password:
-                  decoded = base64.urlsafe_b64decode(userinfo + '==').decode()
-                  method, password = decoded.split(':',1)
-              else:
-                  method = userinfo
-              out = {'type':'shadowsocks','tag':'proxy','server':u.hostname,'server_port':u.port,
-                     'method':method,'password':password}
-          elif scheme in ('hysteria2','hy2'):
-              q = urllib.parse.parse_qs(u.query)
-              out = {'type':'hysteria2','tag':'proxy','server':u.hostname,'server_port':u.port or 443,
-                     'password':urllib.parse.unquote(u.username or ''),
-                     'tls':{'enabled':True,'server_name':q.get('sni',[''])[0] or u.hostname,
-                            'insecure':q.get('insecure',['0'])[0] in ('1','true')}}
-              if q.get('obfs',[''])[0]:
-                  out['obfs'] = {'type':q['obfs'][0],'password':q.get('obfs-password',[''])[0]}
-          elif scheme == 'tuic':
-              q = urllib.parse.parse_qs(u.query)
-              out = {'type':'tuic','tag':'proxy','server':u.hostname,'server_port':u.port or 443,
-                     'uuid':urllib.parse.unquote(u.username or ''),
-                     'password':urllib.parse.unquote(u.password or ''),
-                     'congestion_control':q.get('congestion_control',['bbr'])[0],
-                     'tls':{'enabled':True,'server_name':q.get('sni',[''])[0] or u.hostname,
-                            'alpn':[q.get('alpn',['h3'])[0]]}}
-          else:
-              raise SystemExit(f'❌ 不支持的 NODE_LINK 协议: {scheme}')
-          cfg = {'log':{'level':'info'},
-                 'inbounds':[{'type':'mixed','tag':'in','listen':'127.0.0.1','listen_port':1080}],
-                 'outbounds':[out, {'type':'direct','tag':'direct'}],
-                 'route':{'final':'proxy'}}
-          json.dump(cfg, open('singbox.json','w'), ensure_ascii=False, indent=2)
-          print('✅ sing-box 配置已生成:', scheme, out.get('server'), out.get('server_port'))
-          PY
-          TAG=$(curl -s https://api.github.com/repos/SagerNet/sing-box/releases/latest | python3 -c "import sys,json;print(json.load(sys.stdin).get('tag_name',''))" || true)
-          if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then TAG=v1.11.15; fi
-          VER=${TAG#v}
-          echo "sing-box $TAG"
-          curl -fsSL -o sing-box.tar.gz https://github.com/SagerNet/sing-box/releases/download/$TAG/sing-box-$VER-linux-amd64.tar.gz
-          tar -xzf sing-box.tar.gz
-          mv sing-box-$VER-linux-amd64/sing-box ./sing-box
-          chmod +x sing-box
-          ./sing-box check -c singbox.json
-          nohup ./sing-box run -c singbox.json > singbox.log 2>&1 &
-          sleep 5
-          IP=$(curl -x socks5h://127.0.0.1:1080 -s --max-time 20 https://api.ipify.org || true)
-          echo "sing-box 出口: ${IP:-失败}"
-          if [ -n "$IP" ]; then
-            echo "✅ sing-box 兜底代理连接成功: $IP"
-            echo "IS_PROXY=true" >> $GITHUB_ENV
-            echo "PROXY_SERVER=socks5://127.0.0.1:1080" >> $GITHUB_ENV
-          else
-            echo "❌ sing-box 兜底失败，日志尾部:"
-            tail -30 singbox.log || true
-          fi
+      if: failure() && env.IS_PROXY != 'true'
+      continue-on-error: true
+      env:
+        NODE_LINK: ${{ secrets.NODE_LINK }}
+      run: |
+        pkill -f mihomo || true
+        sleep 2
+        if [ -z "$NODE_LINK" ]; then echo "⚠️ 未配置 NODE_LINK Secret，跳过 sing-box 兜底"; exit 0; fi
+        pip install pyyaml -q
+        python3 - <<'PY'
+        import os, json, urllib.parse, base64
+        link = os.environ['NODE_LINK'].strip()
+        print('NODE_LINK scheme:', link.split('://')[0] if '://' in link else 'unknown')
+        # 解析 vless / trojan / vmess / ss / hysteria2 / tuic
+        u = urllib.parse.urlparse(link)
+        scheme = u.scheme.lower()
+        out = None
+        if scheme == 'vless':
+            q = urllib.parse.parse_qs(u.query)
+            out = {'type':'vless','tag':'proxy','server':u.hostname,'server_port':u.port or 443,
+                   'uuid':urllib.parse.unquote(u.username or ''),
+                   'flow':q.get('flow',[''])[0] or None,
+                   'tls':{'enabled':True,'server_name':q.get('sni',[''])[0] or u.hostname,
+                          'utls':{'enabled':True,'fingerprint':q.get('fp',['chrome'])[0]}}}
+            if q.get('security',[''])[0] == 'reality':
+                out['tls']['reality'] = {'enabled':True,'public_key':q.get('pbk',[''])[0],'short_id':q.get('sid',[''])[0]}
+            if q.get('type',[''])[0] == 'ws':
+                out['transport'] = {'type':'ws','path':q.get('path',['/'])[0],'headers':{'Host':q.get('host',[''])[0] or u.hostname}}
+            elif q.get('type',[''])[0] == 'grpc':
+                out['transport'] = {'type':'grpc','service_name':q.get('serviceName',[''])[0]}
+            out = {k:v for k,v in out.items() if v is not None}
+        elif scheme == 'trojan':
+            q = urllib.parse.parse_qs(u.query)
+            out = {'type':'trojan','tag':'proxy','server':u.hostname,'server_port':u.port or 443,
+                   'password':urllib.parse.unquote(u.username or ''),
+                   'tls':{'enabled':True,'server_name':q.get('sni',[''])[0] or u.hostname}}
+            if q.get('type',[''])[0] == 'ws':
+                out['transport'] = {'type':'ws','path':q.get('path',['/'])[0],'headers':{'Host':q.get('host',[''])[0] or u.hostname}}
+        elif scheme == 'vmess':
+            data = json.loads(base64.b64decode(link[8:] + '==').decode())
+            out = {'type':'vmess','tag':'proxy','server':data['add'],'server_port':int(data['port']),
+                   'uuid':data['id'],'alter_id':int(data.get('aid',0)),'security':'auto'}
+            if data.get('tls') == 'tls':
+                out['tls'] = {'enabled':True,'server_name':data.get('sni') or data.get('host') or data['add']}
+            if data.get('net') == 'ws':
+                out['transport'] = {'type':'ws','path':data.get('path','/'),'headers':{'Host':data.get('host') or data['add']}}
+        elif scheme in ('ss','shadowsocks'):
+            # ss://base64(method:password)@host:port 或 ss://method:password@host:port
+            userinfo = urllib.parse.unquote(u.username or '')
+            password = urllib.parse.unquote(u.password or '')
+            if not password:
+                decoded = base64.urlsafe_b64decode(userinfo + '==').decode()
+                method, password = decoded.split(':',1)
+            else:
+                method = userinfo
+            out = {'type':'shadowsocks','tag':'proxy','server':u.hostname,'server_port':u.port,
+                   'method':method,'password':password}
+        elif scheme in ('hysteria2','hy2'):
+            q = urllib.parse.parse_qs(u.query)
+            out = {'type':'hysteria2','tag':'proxy','server':u.hostname,'server_port':u.port or 443,
+                   'password':urllib.parse.unquote(u.username or ''),
+                   'tls':{'enabled':True,'server_name':q.get('sni',[''])[0] or u.hostname,
+                          'insecure':q.get('insecure',['0'])[0] in ('1','true')}}
+            if q.get('obfs',[''])[0]:
+                out['obfs'] = {'type':q['obfs'][0],'password':q.get('obfs-password',[''])[0]}
+        elif scheme == 'tuic':
+            q = urllib.parse.parse_qs(u.query)
+            out = {'type':'tuic','tag':'proxy','server':u.hostname,'server_port':u.port or 443,
+                   'uuid':urllib.parse.unquote(u.username or ''),
+                   'password':urllib.parse.unquote(u.password or ''),
+                   'congestion_control':q.get('congestion_control',['bbr'])[0],
+                   'tls':{'enabled':True,'server_name':q.get('sni',[''])[0] or u.hostname,
+                          'alpn':[q.get('alpn',['h3'])[0]]}}
+        else:
+            raise SystemExit(f'❌ 不支持的 NODE_LINK 协议: {scheme}')
+        cfg = {'log':{'level':'info'},
+               'inbounds':[{'type':'mixed','tag':'in','listen':'127.0.0.1','listen_port':1080}],
+               'outbounds':[out, {'type':'direct','tag':'direct'}],
+               'route':{'final':'proxy'}}
+        json.dump(cfg, open('singbox.json','w'), ensure_ascii=False, indent=2)
+        print('✅ sing-box 配置已生成:', scheme, out.get('server'), out.get('server_port'))
+        PY
+        TAG=$(curl -s https://api.github.com/repos/SagerNet/sing-box/releases/latest | python3 -c "import sys,json;print(json.load(sys.stdin).get('tag_name',''))" || true)
+        if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then TAG=v1.11.15; fi
+        VER=${TAG#v}
+        echo "sing-box $TAG"
+        curl -fsSL -o sing-box.tar.gz https://github.com/SagerNet/sing-box/releases/download/$TAG/sing-box-$VER-linux-amd64.tar.gz
+        tar -xzf sing-box.tar.gz
+        mv sing-box-$VER-linux-amd64/sing-box ./sing-box
+        chmod +x sing-box
+        ./sing-box check -c singbox.json
+        nohup ./sing-box run -c singbox.json > singbox.log 2>&1 &
+        sleep 5
+        IP=$(curl -x socks5h://127.0.0.1:1080 -s --max-time 20 https://api.ipify.org || true)
+        echo "sing-box 出口: ${IP:-失败}"
+        if [ -n "$IP" ]; then
+          echo "✅ sing-box 兜底代理连接成功: $IP"
+          echo "IS_PROXY=true" >> $GITHUB_ENV
+          echo "PROXY_SERVER=socks5://127.0.0.1:1080" >> $GITHUB_ENV
+        else
+          echo "❌ sing-box 兜底失败，日志尾部:"
+          tail -30 singbox.log || true
+        fi
 
       - name: 🚀 运行续期脚本
       env:

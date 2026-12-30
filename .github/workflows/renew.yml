@@ -82,11 +82,11 @@ jobs:
           exit 1
 
     - name: 🛟 sing-box 兜底代理（NODE_LINK）
-      if: failure() && env.IS_PROXY != 'true'
-      continue-on-error: true
-      env:
+        if: failure() && env.IS_PROXY != 'true'
+        continue-on-error: true
+        env:
         NODE_LINK: ${{ secrets.NODE_LINK }}
-      run: |
+        run: |
         pkill -f mihomo || true
         sleep 2
         if [ -z "$NODE_LINK" ]; then echo "⚠️ 未配置 NODE_LINK Secret，跳过 sing-box 兜底"; exit 0; fi

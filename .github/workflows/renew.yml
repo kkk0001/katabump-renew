@@ -84,8 +84,8 @@ jobs:
       if: failure() && env.IS_PROXY != 'true'
       continue-on-error: true
       env:
-          NODE_LINK: ${{ secrets.NODE_LINK }}
-        run: |
+        NODE_LINK: ${{ secrets.NODE_LINK }}
+      run: |
           pkill -f mihomo || true
           sleep 2
           if [ -z "$NODE_LINK" ]; then echo "⚠️ 未配置 NODE_LINK Secret，跳过 sing-box 兜底"; exit 0; fi

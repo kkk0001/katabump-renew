@@ -82,10 +82,10 @@ jobs:
           exit 1
 
     - name: 🛟 sing-box 兜底代理（NODE_LINK）
-        if: failure() && env.IS_PROXY != 'true'
-        continue-on-error: true
-        env:
-        NODE_LINK: ${{ secrets.NODE_LINK }}
+      if: failure() && env.IS_PROXY != 'true'
+      continue-on-error: true
+      env:
+          NODE_LINK: ${{ secrets.NODE_LINK }}
         run: |
         pkill -f mihomo || true
         sleep 2

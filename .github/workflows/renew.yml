@@ -78,8 +78,7 @@ jobs:
           fi
         done < home-names.txt
         echo "❌ 家宽代理全部失败，日志尾部:"
-        tail -20 mihomo.log || true
-        exit 1
+        tail -20 mihomo.log || true; exit 1
     - name: sing-box fallback (NODE_LINK)
       if: failure() && env.IS_PROXY != 'true'
       continue-on-error: true

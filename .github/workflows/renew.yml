@@ -60,7 +60,7 @@ jobs:
           if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then TAG=v1.19.35; fi
           echo "mihomo $TAG"
           curl -fsSL -o mihomo.gz https://github.com/MetaCubeX/mihomo/releases/download/$TAG/mihomo-linux-amd64-$TAG.gz
-          gzip -d mihomo.gz && mv mihomo-linux-amd64-$TAG mihomo && chmod +x mihomo
+          gzip -d mihomo.gz && chmod +x mihomo
           nohup ./mihomo -f mihomo.yaml > mihomo.log 2>&1 &
           sleep 8
           python3 - <<'PY'

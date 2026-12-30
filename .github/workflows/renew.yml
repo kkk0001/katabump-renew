@@ -82,8 +82,8 @@ jobs:
         tail -20 mihomo.log || true; exit 1
     - name: sing-box fallback (NODE_LINK)
       if: steps.mihomo.outcome == 'failure'
-        continue-on-error: true
-        env:
+      continue-on-error: true
+      env:
         NODE_LINK: ${{ secrets.NODE_LINK }}
         run: |
           pkill -f mihomo || true

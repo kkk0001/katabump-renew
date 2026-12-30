@@ -39,7 +39,7 @@ jobs:
           home = [p for p in d.get('proxies', []) if '家宽' in p.get('name','')]
           order = {'US':0,'JP':1,'KR':2}
           home.sort(key=lambda p: order.get(p['name'].split('-')[0].strip('🏠 '), 9))
-          home = home[:12]
+          # 全部家宽节点逐个测速，不截断
           cf_names = []
           for g in d.get('proxy-groups', []):
               if g.get('name') == '⚡ CF前置':
@@ -63,6 +63,26 @@ jobs:
           gzip -d mihomo.gz && mv mihomo-linux-amd64-$TAG mihomo && chmod +x mihomo
           nohup ./mihomo -f mihomo.yaml > mihomo.log 2>&1 &
           sleep 8
+          python3 - <<'PY'
+          import urllib.request, urllib.parse, json
+          from concurrent.futures import ThreadPoolExecutor
+          names = [l.strip() for l in open('home-names.txt') if l.strip()]
+          def delay(name):
+              q = urllib.parse.urlencode({'url':'https://www.gstatic.com/generate_204','timeout':8000})
+              u = 'http://127.0.0.1:9090/proxies/' + urllib.parse.quote(name, safe='') + '/delay?' + q
+              try:
+                  with urllib.request.urlopen(u, timeout=10) as r:
+                      return name, json.load(r).get('delay', 99999)
+              except Exception as e:
+                  return name, 99999
+          with ThreadPoolExecutor(max_workers=4) as ex:
+              results = list(ex.map(delay, names))
+          for name, d in results:
+              print('测速', name, d if d < 99999 else '失败')
+          results.sort(key=lambda x: x[1])
+          open('home-names.txt','w').write(chr(10).join(n for n, d in results))
+          print('测速排序:', results)
+          PY
           while IFS= read -r NAME; do
             [ -z "$NAME" ] && continue
             curl -s -X PUT http://127.0.0.1:9090/proxies/GLOBAL -H 'Content-Type: application/json' -d "{\"name\":\"$NAME\"}" >/dev/null
